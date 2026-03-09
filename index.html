@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Copilot Chat Viewer</title>
+<style>
+/*──────────────────────────────────────────────────────────────
+  RESET & BASE
+──────────────────────────────────────────────────────────────*/
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{
+  font-family:var(--font-main);
+  background:var(--bg-primary);
+  color:var(--text-primary);
+  font-size:var(--fs-base);
+  line-height:var(--lh);
+  transition:background .35s,color .25s;
+}
+body::before{
+  content:'';position:fixed;inset:0;
+  background:var(--bg-gradient,none);
+  pointer-events:none;z-index:0;
+}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--scrollbar-track)}
+::-webkit-scrollbar-thumb{background:var(--scrollbar-thumb);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--scrollbar-thumb-h)}
+::selection{background:var(--accent);color:#fff}
+
+/*──────────────────────────────────────────────────────────────
+  APP SHELL – vertical flex
+──────────────────────────────────────────────────────────────*/
+#app{display:flex;flex-direction:column;height:100vh;position:relative;z-index:1}
+
+/*── HEADER ──*/
+#header{
+  display:flex;align-items:center;gap:12px;
+  padding:0 20px;height:54px;flex-shrink:0;
+  background:var(--header-bg);
+  backdrop-filter:blur(var(--glass-blur,0px));
+  -webkit-backdrop-filter:blur(var(--glass-blur,0px));
+  border-bottom:1px solid var(--border);
+  position:relative;z-index:10;
+}
+#header .logo{
+  font-size:22px;display:flex;align-items:center;gap:8px;
+  font-weight:800;white-space:nowrap;
+  background:var(--accent-gradient,var(--accent));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+  background-clip:text;
+}
+#header .logo span.icon{-webkit-text-fill-color:initial;font-size:20px}
+.header-spacer{flex:1}
+.hdr-btn{
+  background:var(--btn-bg);border:1px solid var(--border);
+  color:var(--text-secondary);padding:5px 12px;border-radius:var(--radius-pill);
+  cursor:pointer;font-size:13px;display:flex;align-items:center;gap:5px;
+  transition:all .2s;font-family:inherit;white-space:nowrap;
+}
+.hdr-btn:hover{background:var(--btn-hover);color:var(--text-primary);border-color:var(--accent)}
+.hdr-btn.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+#style-select{
+  padding:5px 10px;border:1px solid var(--border);border-radius:var(--radius-pill);
+  background:var(--btn-bg);color:var(--text-primary);font-size:13px;
+  cursor:pointer;font-family:inherit;outline:none;
+}
+
+/*── FILE TABS ──*/
+#tab-bar{
+  display:flex;align-items:center;gap:0;
+  padding:0 16px;height:42px;flex-shrink:0;
+  background:var(--tabbar-bg);
+  border-bottom:1px solid var(--border);
+  overflow-x:auto;overflow-y:hidden;
+}
+#tab-bar::-webkit-scrollbar{height:0}
+.file-tab{
+  display:flex;align-items:center;gap:6px;
+  padding:8px 16px;font-size:13px;
+  color:var(--text-secondary);cursor:pointer;
+  border-bottom:2px solid transparent;
+  white-space:nowrap;transition:all .2s;
+  background:none;border-top:none;border-left:none;border-right:none;
+  font-family:inherit;
+}
+.file-tab:hover{color:var(--text-primary);background:var(--tab-hover)}
+.file-tab.active{
+  color:var(--accent);border-bottom-color:var(--accent);
+  font-weight:600;
+}
+.file-tab .count{
+  font-size:10px;padding:1px 6px;border-radius:10px;
+  background:var(--badge-count-bg);color:var(--text-muted);
+}
+.file-tab.active .count{background:var(--accent);color:#fff}
+.file-tab .close-tab{
+  margin-left:4px;opacity:.4;cursor:pointer;font-size:14px;
+  background:none;border:none;color:inherit;padding:0 2px;
+  font-family:inherit;
+}
+.file-tab .close-tab:hover{opacity:1;color:var(--badge-tool)}
+#add-tab{
+  display:flex;align-items:center;gap:4px;
+  padding:6px 14px;font-size:13px;color:var(--text-muted);
+  cursor:pointer;border:1px dashed var(--border);
+  border-radius:var(--radius-pill);margin-left:8px;
+  background:none;transition:all .2s;font-family:inherit;white-space:nowrap;
+}
+#add-tab:hover{border-color:var(--accent);color:var(--accent);background:var(--tab-hover)}
+#file-input{display:none}
+
+/*── CONTROL BAR ──*/
+#controls{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:8px 20px;flex-shrink:0;
+  background:var(--ctrl-bg);
+  border-bottom:1px solid var(--border);
+}
+#search-wrap{
+  position:relative;flex:1;min-width:160px;max-width:360px;
+}
+#search-wrap .icon{
+  position:absolute;left:10px;top:50%;transform:translateY(-50%);
+  color:var(--text-muted);font-size:14px;pointer-events:none;
+}
+#search-input{
+  width:100%;padding:6px 12px 6px 32px;
+  border:1px solid var(--border);border-radius:var(--radius-pill);
+  background:var(--input-bg);color:var(--text-primary);
+  font-size:13px;outline:none;font-family:inherit;
+  transition:border .2s,box-shadow .2s;
+}
+#search-input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow)}
+#search-count{font-size:11px;color:var(--text-muted);white-space:nowrap}
+.ctrl-sep{width:1px;height:22px;background:var(--border);flex-shrink:0}
+.chip{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:4px 12px;border-radius:var(--radius-pill);
+  border:1px solid var(--border);background:transparent;
+  color:var(--text-muted);cursor:pointer;font-size:12px;
+  transition:all .2s;font-family:inherit;
+}
+.chip .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.chip.active{color:var(--text-primary);border-color:var(--accent);background:var(--chip-active-bg)}
+.chip.active .dot{box-shadow:0 0 6px currentColor}
+.dot-user{background:var(--badge-user)}
+.dot-assistant{background:var(--badge-assistant)}
+.dot-system{background:var(--badge-system)}
+.dot-tool{background:var(--badge-tool)}
+
+.action-btn{
+  background:var(--btn-bg);border:1px solid var(--border);
+  color:var(--text-secondary);padding:4px 10px;border-radius:var(--radius-sm);
+  cursor:pointer;font-size:12px;display:flex;align-items:center;gap:4px;
+  transition:all .2s;font-family:inherit;white-space:nowrap;
+}
+.action-btn:hover{background:var(--btn-hover);color:var(--text-primary);border-color:var(--accent)}
+
+/*── CHAT AREA ──*/
+#chat-area{
+  flex:1;overflow-y:auto;padding:28px 20px 80px;
+  scroll-behavior:smooth;
+}
+.chat-container{max-width:860px;margin:0 auto}
+
+/*── MESSAGES ──*/
+.message{
+  padding:18px 22px;margin-bottom:14px;
+  border-radius:var(--card-radius);
+  background:var(--card-bg);
+  border:1px solid var(--card-border);
+  backdrop-filter:blur(var(--card-blur,0px));
+  -webkit-backdrop-filter:blur(var(--card-blur,0px));
+  transition:background .2s,border .2s,box-shadow .2s;
+  position:relative;
+}
+.message:hover{box-shadow:var(--card-hover-shadow,none);border-color:var(--card-hover-border,var(--card-border))}
+.message.role-user{border-left:3px solid var(--badge-user)}
+.message.role-assistant{border-left:3px solid var(--badge-assistant)}
+.message.role-system{border-left:3px solid var(--badge-system)}
+.message.role-tool{border-left:3px solid var(--badge-tool)}
+.msg-header{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.role-badge{
+  font-size:11px;font-weight:700;text-transform:uppercase;
+  letter-spacing:.6px;padding:2px 10px;border-radius:var(--radius-pill);
+  color:#fff;
+}
+.role-badge.user{background:var(--badge-user)}
+.role-badge.assistant{background:var(--badge-assistant)}
+.role-badge.system{background:var(--badge-system)}
+.role-badge.tool{background:var(--badge-tool)}
+.msg-ts{font-size:11px;color:var(--text-muted);margin-left:auto}
+.msg-copy{
+  background:var(--btn-bg);border:1px solid var(--border);
+  color:var(--text-muted);padding:2px 8px;border-radius:var(--radius-sm);
+  cursor:pointer;font-size:11px;transition:all .15s;font-family:inherit;
+}
+.msg-copy:hover{background:var(--btn-hover);color:var(--text-primary)}
+
+/*── MSG CONTENT / MARKDOWN ──*/
+.msg-content{word-break:break-word;font-size:var(--fs-base);line-height:var(--lh)}
+.msg-content p{margin-bottom:8px}
+.msg-content p:last-child{margin-bottom:0}
+.msg-content h1,.msg-content h2,.msg-content h3,.msg-content h4{margin:16px 0 8px;line-height:1.3}
+.msg-content h1{font-size:1.5em}
+.msg-content h2{font-size:1.3em}
+.msg-content h3{font-size:1.15em}
+.msg-content ul,.msg-content ol{padding-left:24px;margin-bottom:8px}
+.msg-content li{margin-bottom:4px}
+.msg-content blockquote{
+  border-left:3px solid var(--accent);padding:8px 12px;margin:8px 0;
+  color:var(--text-secondary);background:var(--blockquote-bg,transparent);
+  border-radius:0 var(--radius-sm) var(--radius-sm) 0;
+}
+.msg-content a{color:var(--accent);text-decoration:none}
+.msg-content a:hover{text-decoration:underline}
+.msg-content strong{font-weight:700}
+.msg-content em{font-style:italic}
+.msg-content hr{border:none;border-top:1px solid var(--border);margin:12px 0}
+.msg-content table{border-collapse:collapse;margin:8px 0;width:100%;font-size:13px}
+.msg-content th,.msg-content td{border:1px solid var(--border);padding:6px 10px;text-align:left}
+.msg-content th{background:var(--code-bg);font-weight:600}
+.msg-content code:not(pre code){
+  background:var(--code-bg);border:1px solid var(--border);
+  padding:1px 5px;border-radius:3px;font-family:var(--font-mono);font-size:.9em;
+}
+.code-wrap{position:relative;margin:10px 0}
+.code-header{
+  display:flex;align-items:center;justify-content:space-between;
+  background:var(--code-header-bg);border:1px solid var(--border);
+  border-bottom:none;border-radius:var(--radius-sm) var(--radius-sm) 0 0;
+  padding:4px 12px;font-size:12px;color:var(--text-muted);
+}
+.code-copy{
+  background:none;border:none;color:var(--text-muted);cursor:pointer;
+  font-size:12px;padding:2px 6px;border-radius:3px;transition:all .15s;font-family:inherit;
+}
+.code-copy:hover{color:var(--text-primary);background:var(--border)}
+.msg-content pre{
+  background:var(--code-bg);border:1px solid var(--border);
+  border-radius:0 0 var(--radius-sm) var(--radius-sm);
+  padding:14px 16px;overflow-x:auto;
+  font-family:var(--font-mono);font-size:13px;line-height:1.5;
+  white-space:pre;margin:0;
+}
+.msg-content pre:first-child{border-radius:var(--radius-sm)}
+.msg-content pre code{background:none;border:none;padding:0;font-size:inherit}
+mark.hl{background:var(--highlight);color:inherit;padding:1px 2px;border-radius:2px}
+
+/*── EMPTY / ERROR ──*/
+.empty-state,.error-state{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  height:100%;text-align:center;color:var(--text-muted);padding:40px;
+}
+.empty-state .eicon,.error-state .eicon{font-size:56px;margin-bottom:16px;opacity:.6}
+.empty-state h2,.error-state h2{font-size:20px;margin-bottom:8px;color:var(--text-secondary)}
+.empty-state p,.error-state p{max-width:440px;line-height:1.7}
+.error-state{color:#f85149}
+
+/*── DROP OVERLAY ──*/
+#drop-overlay{
+  position:fixed;inset:0;background:var(--overlay);
+  display:none;align-items:center;justify-content:center;z-index:1000;
+}
+#drop-overlay.visible{display:flex}
+.drop-box{
+  background:var(--card-bg);backdrop-filter:blur(20px);
+  border:3px dashed var(--accent);border-radius:20px;
+  padding:48px 64px;text-align:center;
+}
+.drop-box .di{font-size:48px;margin-bottom:12px}
+.drop-box p{font-size:16px;color:var(--text-secondary)}
+
+/*── MODALS ──*/
+.modal-overlay{
+  position:fixed;inset:0;background:var(--overlay);
+  display:none;align-items:center;justify-content:center;z-index:500;
+}
+.modal-overlay.visible{display:flex}
+.modal-box{
+  background:var(--card-bg);backdrop-filter:blur(20px);
+  border:1px solid var(--border);border-radius:var(--card-radius);
+  width:90vw;max-width:780px;max-height:80vh;
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.modal-header{
+  padding:14px 20px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;
+  font-weight:700;font-size:15px;flex-shrink:0;
+}
+.modal-close{background:none;border:none;color:var(--text-secondary);font-size:22px;cursor:pointer;padding:0 4px;font-family:inherit}
+.modal-close:hover{color:var(--text-primary)}
+.modal-body{flex:1;overflow-y:auto;padding:20px;line-height:1.8;font-size:14px;color:var(--text-secondary)}
+.modal-body h3{color:var(--text-primary);margin:16px 0 6px;font-size:15px}
+.modal-body h3:first-child{margin-top:0}
+.modal-body p{margin-bottom:8px}
+.modal-body ul{padding-left:20px;margin-bottom:8px}
+#raw-content{
+  flex:1;overflow:auto;padding:16px;
+  font-family:var(--font-mono);font-size:12px;line-height:1.5;
+  white-space:pre-wrap;word-break:break-all;color:var(--text-primary);
+}
+
+/*── FOOTER ──*/
+#footer{
+  display:flex;align-items:center;justify-content:center;gap:16px;
+  padding:8px 20px;font-size:12px;color:var(--text-muted);
+  border-top:1px solid var(--border);background:var(--footer-bg);
+  flex-shrink:0;
+}
+#footer a,#footer button{
+  background:none;border:none;color:var(--text-muted);
+  cursor:pointer;font-size:12px;text-decoration:none;font-family:inherit;
+  transition:color .15s;
+}
+#footer a:hover,#footer button:hover{color:var(--accent)}
+#footer .sep{opacity:.3}
+
+/*── SCROLL-TO-TOP ──*/
+#scroll-top{
+  position:fixed;bottom:70px;right:24px;
+  width:40px;height:40px;border-radius:50%;
+  background:var(--accent);color:#fff;border:none;
+  cursor:pointer;font-size:18px;
+  display:none;align-items:center;justify-content:center;
+  box-shadow:0 2px 12px var(--accent-glow);
+  transition:opacity .2s,transform .2s;z-index:30;
+}
+#scroll-top:hover{transform:scale(1.1)}
+#scroll-top.vis{display:flex}
+
+/*── RESPONSIVE ──*/
+@media(max-width:640px){
+  #header{padding:0 12px;gap:8px}
+  #header .logo span.txt{display:none}
+  #controls{padding:6px 12px;gap:6px}
+  #search-wrap{max-width:none}
+  .chip .label{display:none}
+  .action-btn .label{display:none}
+  #chat-area{padding:16px 10px 60px}
+  .message{padding:14px 14px}
+  .hdr-btn .label{display:none}
+}
+
+/*── LOADING SPINNER ──*/
+.spinner{
+  display:inline-block;width:16px;height:16px;
+  border:2px solid var(--border);border-top-color:var(--accent);
+  border-radius:50%;animation:spin .6s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/*── TOAST ──*/
+.toast{
+  position:fixed;bottom:24px;right:24px;
+  background:var(--accent);color:#fff;
+  padding:8px 18px;border-radius:var(--radius-pill);
+  font-size:13px;z-index:9999;
+  opacity:0;transform:translateY(8px);
+  transition:opacity .2s,transform .2s;pointer-events:none;
+}
+.toast.show{opacity:1;transform:translateY(0)}
+</style>
+</head>
+<body>
+
+<!-- Drop Overlay -->
+<div id="drop-overlay"><div class="drop-box"><div class="di">&#x1F4C2;</div><p>Drop JSON files here</p></div></div>
+
+<!-- Raw JSON Modal -->
+<div id="raw-modal" class="modal-overlay">
+<div class="modal-box" style="max-width:900px;height:70vh">
+<div class="modal-header"><span>Raw JSON</span><button class="modal-close" id="raw-close">&times;</button></div>
+<pre id="raw-content"></pre>
+</div></div>
+
+<!-- TOS Modal -->
+<div id="tos-modal" class="modal-overlay">
+<div class="modal-box">
+<div class="modal-header"><span>Terms of Service</span><button class="modal-close" data-close="tos-modal">&times;</button></div>
+<div class="modal-body">
+<p><em>Last updated: 2026</em></p>
+<h3>1. Acceptance of Terms</h3>
+<p>By using Copilot Chat Viewer ("the Tool"), you agree to abide by these Terms of Service. If you do not agree, please discontinue use.</p>
+<h3>2. Description of Service</h3>
+<p>The Tool is a client-side web application for viewing and exploring exported Copilot Chat conversation files. All data processing occurs entirely within your web browser.</p>
+<h3>3. User Responsibilities</h3>
+<ul>
+<li>You are responsible for any content you load into the Tool.</li>
+<li>You should only view conversations you are authorized to access.</li>
+<li>Do not use the Tool for any unlawful purpose.</li>
+</ul>
+<h3>4. Intellectual Property</h3>
+<p>The Tool is provided for personal and educational use. The content of your chat files remains your property.</p>
+<h3>5. Disclaimer of Warranties</h3>
+<p>The Tool is provided "as is" without warranties of any kind, express or implied. We do not guarantee accuracy, reliability, or continuous availability.</p>
+<h3>6. Limitation of Liability</h3>
+<p>In no event shall the developers be liable for any damages arising from the use or inability to use the Tool.</p>
+<h3>7. Changes</h3>
+<p>These terms may be updated at any time. Continued use constitutes acceptance of any changes.</p>
+</div></div></div>
+
+<!-- Privacy Modal -->
+<div id="privacy-modal" class="modal-overlay">
+<div class="modal-box">
+<div class="modal-header"><span>Privacy Policy</span><button class="modal-close" data-close="privacy-modal">&times;</button></div>
+<div class="modal-body">
+<p><em>Last updated: 2026</em></p>
+<h3>1. No Data Collection</h3>
+<p>This Tool does <strong>not</strong> collect, transmit, or store any data on external servers. All file processing occurs entirely in your browser.</p>
+<h3>2. Local Storage</h3>
+<p>We use your browser's <code>localStorage</code> and <code>sessionStorage</code> to save your preferences (theme, style, filter settings) and session state. This data never leaves your device.</p>
+<h3>3. File Processing</h3>
+<p>When you upload or auto-load JSON files, they are read and parsed exclusively in your browser's memory. No data is uploaded anywhere.</p>
+<h3>4. Third-Party Services</h3>
+<p>This Tool does not integrate with any third-party analytics, tracking, advertising, or data-collection services.</p>
+<h3>5. Your Rights</h3>
+<p>You can clear all locally stored data at any time by clearing your browser's site data or clicking the "Clear Data" option in the app.</p>
+<h3>6. Changes</h3>
+<p>This policy may be updated. We encourage periodic review.</p>
+</div></div></div>
+
+<!-- APP -->
+<div id="app">
+
+  <!-- Header -->
+  <header id="header">
+    <div class="logo"><span class="icon">&#x2728;</span><span class="txt">Copilot Chat Viewer</span></div>
+    <div class="header-spacer"></div>
+    <button class="hdr-btn" id="btn-mode" title="Toggle light/dark">&#x1F319;</button>
+    <select id="style-select" title="Visual style">
+      <option value="vibrant">&#x1F308; Vibrant</option>
+      <option value="plain">&#x1F3A8; Plain</option>
+      <option value="minimal">&#x25FB;&#xFE0F; Minimal</option>
+      <option value="teaching">&#x1F4DA; Teaching</option>
+      <option value="academic">&#x1F393; Academic</option>
+      <option value="story">&#x1F4D6; Story</option>
+    </select>
+  </header>
+
+  <!-- File Tabs -->
+  <div id="tab-bar">
+    <button id="add-tab" title="Upload JSON files">+ Upload</button>
+    <input type="file" id="file-input" accept=".json,application/json" multiple>
+  </div>
+
+  <!-- Controls -->
+  <div id="controls">
+    <div id="search-wrap">
+      <span class="icon">&#x1F50D;</span>
+      <input type="text" id="search-input" placeholder="Search messages...">
+    </div>
+    <span id="search-count"></span>
+    <div class="ctrl-sep"></div>
+    <button class="chip active" data-role="user"><span class="dot dot-user"></span><span class="label">User</span></button>
+    <button class="chip active" data-role="assistant"><span class="dot dot-assistant"></span><span class="label">Asst</span></button>
+    <button class="chip active" data-role="system"><span class="dot dot-system"></span><span class="label">Sys</span></button>
+    <button class="chip active" data-role="tool"><span class="dot dot-tool"></span><span class="label">Tool</span></button>
+    <div class="ctrl-sep"></div>
+    <button class="action-btn" id="btn-export-txt" title="Export as plain text">&#x1F4C4;<span class="label">Text</span></button>
+    <button class="action-btn" id="btn-export-html" title="Export as HTML">&#x1F310;<span class="label">HTML</span></button>
+    <button class="action-btn" id="btn-raw" title="View raw JSON">{ }<span class="label"> Raw</span></button>
+  </div>
+
+  <!-- Chat -->
+  <div id="chat-area">
+    <div class="empty-state" id="empty-state">
+      <div class="eicon">&#x1F4AC;</div>
+      <h2>No conversation loaded</h2>
+      <p>Upload or drag-and-drop Copilot Chat JSON files, or place them in a <code>chat/</code> folder alongside this page for auto-loading.</p>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer id="footer">
+    <button id="btn-tos">Terms of Service</button>
+    <span class="sep">|</span>
+    <button id="btn-privacy">Privacy Policy</button>
+    <span class="sep">|</span>
+    <button id="btn-clear-data">Clear Data</button>
+    <span class="sep">|</span>
+    <span>Copilot Chat Viewer v2.0</span>
+  </footer>
+
+</div>
+
+<!-- Scroll to top -->
+<button id="scroll-top" title="Scroll to top">&#x2191;</button>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+// =====================================================================
+//  THEME DEFINITIONS — 6 styles × 2 modes = 12 variants
+// =====================================================================
+const FONT_SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif";
+const FONT_SERIF = "Georgia,'Times New Roman','Noto Serif',serif";
+const FONT_MONO = "'SF Mono','Cascadia Code','Fira Code',Consolas,monospace";
+
+const BASE_DARK = {
+  '--font-main': FONT_SANS, '--font-mono': FONT_MONO,
+  '--fs-base': '14px', '--lh': '1.7',
+  '--radius-sm': '6px', '--radius-pill': '20px', '--card-radius': '12px',
+  '--bg-primary': '#0d1117', '--bg-gradient': 'none',
+  '--header-bg': 'rgba(13,17,23,.85)', '--tabbar-bg': '#0d1117',
+  '--ctrl-bg': '#0d1117', '--footer-bg': '#0d1117',
+  '--card-bg': '#161b22', '--card-border': '#21262d',
+  '--card-blur': '0px', '--card-hover-shadow': '0 4px 20px rgba(0,0,0,.3)',
+  '--card-hover-border': '#30363d',
+  '--input-bg': '#010409', '--code-bg': '#0d1117', '--code-header-bg': '#161b22',
+  '--btn-bg': '#21262d', '--btn-hover': '#30363d',
+  '--chip-active-bg': 'rgba(88,166,255,.1)',
+  '--badge-count-bg': '#21262d',
+  '--blockquote-bg': 'rgba(88,166,255,.05)',
+  '--border': '#30363d', '--text-primary': '#e6edf3',
+  '--text-secondary': '#8b949e', '--text-muted': '#6e7681',
+  '--accent': '#58a6ff', '--accent-hover': '#79c0ff',
+  '--accent-gradient': 'linear-gradient(135deg,#58a6ff,#bc8cff)',
+  '--accent-glow': 'rgba(88,166,255,.25)',
+  '--badge-user': '#3fb950', '--badge-assistant': '#58a6ff',
+  '--badge-system': '#bc8cff', '--badge-tool': '#f0883e',
+  '--highlight': 'rgba(210,153,34,.4)',
+  '--scrollbar-track': '#0d1117', '--scrollbar-thumb': '#30363d', '--scrollbar-thumb-h': '#484f58',
+  '--overlay': 'rgba(0,0,0,.6)', '--tab-hover': 'rgba(255,255,255,.04)',
+  '--glass-blur': '12px',
+};
+const BASE_LIGHT = {
+  '--font-main': FONT_SANS, '--font-mono': FONT_MONO,
+  '--fs-base': '14px', '--lh': '1.7',
+  '--radius-sm': '6px', '--radius-pill': '20px', '--card-radius': '12px',
+  '--bg-primary': '#ffffff', '--bg-gradient': 'none',
+  '--header-bg': 'rgba(255,255,255,.85)', '--tabbar-bg': '#fff',
+  '--ctrl-bg': '#fff', '--footer-bg': '#fff',
+  '--card-bg': '#f6f8fa', '--card-border': '#d0d7de',
+  '--card-blur': '0px', '--card-hover-shadow': '0 4px 16px rgba(0,0,0,.08)',
+  '--card-hover-border': '#afb8c1',
+  '--input-bg': '#f6f8fa', '--code-bg': '#f6f8fa', '--code-header-bg': '#eaeef2',
+  '--btn-bg': '#f6f8fa', '--btn-hover': '#eaeef2',
+  '--chip-active-bg': 'rgba(9,105,218,.08)',
+  '--badge-count-bg': '#eaeef2',
+  '--blockquote-bg': 'rgba(9,105,218,.04)',
+  '--border': '#d0d7de', '--text-primary': '#1f2328',
+  '--text-secondary': '#656d76', '--text-muted': '#8c959f',
+  '--accent': '#0969da', '--accent-hover': '#0550ae',
+  '--accent-gradient': 'linear-gradient(135deg,#0969da,#8250df)',
+  '--accent-glow': 'rgba(9,105,218,.15)',
+  '--badge-user': '#1a7f37', '--badge-assistant': '#0969da',
+  '--badge-system': '#8250df', '--badge-tool': '#bc4c00',
+  '--highlight': 'rgba(255,212,59,.5)',
+  '--scrollbar-track': '#f6f8fa', '--scrollbar-thumb': '#d0d7de', '--scrollbar-thumb-h': '#afb8c1',
+  '--overlay': 'rgba(0,0,0,.25)', '--tab-hover': 'rgba(0,0,0,.03)',
+  '--glass-blur': '12px',
+};
+
+function O(base, overrides) { return Object.assign({}, base, overrides); }
+
+const THEMES = {
+  // ─── Vibrant ─────────────────────────────
+  'vibrant-dark': O(BASE_DARK, {
+    '--bg-primary': '#07080f',
+    '--bg-gradient': 'radial-gradient(ellipse at 15% 50%,rgba(99,102,241,.14) 0%,transparent 55%),' +
+      'radial-gradient(ellipse at 80% 20%,rgba(236,72,153,.09) 0%,transparent 55%),' +
+      'radial-gradient(ellipse at 55% 85%,rgba(59,130,246,.08) 0%,transparent 50%)',
+    '--header-bg': 'rgba(7,8,15,.7)',
+    '--card-bg': 'rgba(255,255,255,.04)', '--card-border': 'rgba(255,255,255,.08)',
+    '--card-blur': '16px', '--card-hover-shadow': '0 8px 32px rgba(99,102,241,.12)',
+    '--card-hover-border': 'rgba(99,102,241,.25)',
+    '--accent': '#818cf8', '--accent-hover': '#a5b4fc',
+    '--accent-gradient': 'linear-gradient(135deg,#6366f1,#ec4899,#f59e0b)',
+    '--accent-glow': 'rgba(99,102,241,.3)',
+    '--badge-user': '#34d399', '--badge-assistant': '#818cf8',
+    '--badge-system': '#c084fc', '--badge-tool': '#fb923c',
+    '--glass-blur': '20px',
+  }),
+  'vibrant-light': O(BASE_LIGHT, {
+    '--bg-primary': '#fafbff',
+    '--bg-gradient': 'radial-gradient(ellipse at 15% 50%,rgba(99,102,241,.07) 0%,transparent 55%),' +
+      'radial-gradient(ellipse at 85% 25%,rgba(236,72,153,.05) 0%,transparent 55%),' +
+      'radial-gradient(ellipse at 50% 80%,rgba(59,130,246,.04) 0%,transparent 50%)',
+    '--header-bg': 'rgba(250,251,255,.75)',
+    '--card-bg': 'rgba(255,255,255,.65)', '--card-border': 'rgba(99,102,241,.12)',
+    '--card-blur': '16px', '--card-hover-shadow': '0 8px 24px rgba(99,102,241,.08)',
+    '--card-hover-border': 'rgba(99,102,241,.3)',
+    '--accent': '#6366f1', '--accent-hover': '#4f46e5',
+    '--accent-gradient': 'linear-gradient(135deg,#6366f1,#ec4899,#f59e0b)',
+    '--accent-glow': 'rgba(99,102,241,.2)',
+    '--badge-user': '#059669', '--badge-assistant': '#6366f1',
+    '--badge-system': '#9333ea', '--badge-tool': '#ea580c',
+    '--glass-blur': '20px',
+  }),
+
+  // ─── Plain ──────────────────────────────
+  'plain-dark': O(BASE_DARK, {
+    '--card-radius': '8px', '--radius-pill': '6px',
+    '--card-hover-shadow': '0 2px 8px rgba(0,0,0,.2)',
+    '--glass-blur': '0px', '--card-blur': '0px',
+    '--accent-gradient': 'var(--accent)',
+  }),
+  'plain-light': O(BASE_LIGHT, {
+    '--card-radius': '8px', '--radius-pill': '6px',
+    '--card-hover-shadow': '0 2px 8px rgba(0,0,0,.06)',
+    '--glass-blur': '0px', '--card-blur': '0px',
+    '--accent-gradient': 'var(--accent)',
+  }),
+
+  // ─── Minimal ────────────────────────────
+  'minimal-dark': O(BASE_DARK, {
+    '--bg-primary': '#111111', '--card-bg': '#111111',
+    '--card-border': '#222', '--card-radius': '0px',
+    '--radius-pill': '2px', '--radius-sm': '2px',
+    '--header-bg': '#111', '--tabbar-bg': '#111',
+    '--ctrl-bg': '#111', '--footer-bg': '#111',
+    '--border': '#222', '--card-hover-shadow': 'none',
+    '--card-hover-border': '#444',
+    '--accent': '#999', '--accent-hover': '#ccc',
+    '--accent-gradient': '#999', '--accent-glow': 'rgba(150,150,150,.15)',
+    '--badge-user': '#6b9', '--badge-assistant': '#69b',
+    '--badge-system': '#96b', '--badge-tool': '#b96',
+    '--glass-blur': '0px', '--card-blur': '0px',
+    '--fs-base': '13px', '--lh': '1.8',
+  }),
+  'minimal-light': O(BASE_LIGHT, {
+    '--bg-primary': '#fafafa', '--card-bg': '#fafafa',
+    '--card-border': '#e5e5e5', '--card-radius': '0px',
+    '--radius-pill': '2px', '--radius-sm': '2px',
+    '--header-bg': '#fafafa', '--tabbar-bg': '#fafafa',
+    '--ctrl-bg': '#fafafa', '--footer-bg': '#fafafa',
+    '--border': '#e5e5e5', '--card-hover-shadow': 'none',
+    '--card-hover-border': '#bbb',
+    '--accent': '#555', '--accent-hover': '#333',
+    '--accent-gradient': '#555', '--accent-glow': 'rgba(0,0,0,.08)',
+    '--badge-user': '#2a7a4b', '--badge-assistant': '#2a5a8a',
+    '--badge-system': '#6a3a9a', '--badge-tool': '#8a5a2a',
+    '--glass-blur': '0px', '--card-blur': '0px',
+    '--fs-base': '13px', '--lh': '1.8',
+  }),
+
+  // ─── Teaching ───────────────────────────
+  'teaching-dark': O(BASE_DARK, {
+    '--bg-primary': '#141820', '--card-bg': '#1a1f2a',
+    '--card-border': '#2a3040', '--card-radius': '14px',
+    '--fs-base': '15px', '--lh': '1.85',
+    '--accent': '#60a5fa', '--accent-gradient': 'linear-gradient(135deg,#60a5fa,#34d399)',
+    '--accent-glow': 'rgba(96,165,250,.25)',
+    '--badge-user': '#4ade80', '--badge-assistant': '#60a5fa',
+    '--badge-system': '#a78bfa', '--badge-tool': '#fbbf24',
+    '--header-bg': 'rgba(20,24,32,.9)',
+  }),
+  'teaching-light': O(BASE_LIGHT, {
+    '--bg-primary': '#fffbf5', '--card-bg': '#fff8ef',
+    '--card-border': '#e8dcc8', '--card-radius': '14px',
+    '--fs-base': '15px', '--lh': '1.85',
+    '--header-bg': 'rgba(255,251,245,.9)', '--tabbar-bg': '#fffbf5',
+    '--ctrl-bg': '#fffbf5', '--footer-bg': '#fffbf5',
+    '--border': '#e0d4c0', '--text-primary': '#2c2416',
+    '--text-secondary': '#6b5d4a', '--text-muted': '#9a8b74',
+    '--accent': '#b45309', '--accent-hover': '#92400e',
+    '--accent-gradient': 'linear-gradient(135deg,#b45309,#15803d)',
+    '--accent-glow': 'rgba(180,83,9,.15)',
+    '--badge-user': '#15803d', '--badge-assistant': '#1d4ed8',
+    '--badge-system': '#7e22ce', '--badge-tool': '#b45309',
+  }),
+
+  // ─── Academic ───────────────────────────
+  'academic-dark': O(BASE_DARK, {
+    '--font-main': FONT_SERIF, '--fs-base': '15px', '--lh': '1.9',
+    '--bg-primary': '#18161a', '--card-bg': '#1f1d22',
+    '--card-border': '#2f2d32', '--card-radius': '4px',
+    '--radius-pill': '4px', '--radius-sm': '3px',
+    '--border': '#2f2d32', '--header-bg': 'rgba(24,22,26,.9)',
+    '--tabbar-bg': '#18161a', '--ctrl-bg': '#18161a', '--footer-bg': '#18161a',
+    '--accent': '#d4a574', '--accent-hover': '#e8c09a',
+    '--accent-gradient': 'linear-gradient(135deg,#d4a574,#a0c4b8)',
+    '--accent-glow': 'rgba(212,165,116,.2)',
+    '--badge-user': '#7daa8a', '--badge-assistant': '#8a9ec0',
+    '--badge-system': '#b498c4', '--badge-tool': '#c4a060',
+    '--glass-blur': '0px', '--card-blur': '0px',
+  }),
+  'academic-light': O(BASE_LIGHT, {
+    '--font-main': FONT_SERIF, '--fs-base': '15px', '--lh': '1.9',
+    '--bg-primary': '#f8f5f0', '--card-bg': '#fdfcf8',
+    '--card-border': '#ddd5c8', '--card-radius': '4px',
+    '--radius-pill': '4px', '--radius-sm': '3px',
+    '--border': '#ddd5c8', '--header-bg': 'rgba(248,245,240,.9)',
+    '--tabbar-bg': '#f8f5f0', '--ctrl-bg': '#f8f5f0', '--footer-bg': '#f8f5f0',
+    '--text-primary': '#2c2420', '--text-secondary': '#5a5048',
+    '--text-muted': '#8a7e72',
+    '--accent': '#8b5e3c', '--accent-hover': '#6d4830',
+    '--accent-gradient': 'linear-gradient(135deg,#8b5e3c,#4a7a6a)',
+    '--accent-glow': 'rgba(139,94,60,.12)',
+    '--badge-user': '#3a7a50', '--badge-assistant': '#4a6a8a',
+    '--badge-system': '#7a4a8a', '--badge-tool': '#8a6a30',
+    '--glass-blur': '0px', '--card-blur': '0px',
+  }),
+
+  // ─── Storytelling ───────────────────────
+  'story-dark': O(BASE_DARK, {
+    '--font-main': FONT_SERIF, '--fs-base': '15.5px', '--lh': '1.95',
+    '--bg-primary': '#1a1410',
+    '--bg-gradient': 'radial-gradient(ellipse at 50% 30%,rgba(180,120,60,.06) 0%,transparent 60%)',
+    '--card-bg': '#221c16', '--card-border': '#362e24',
+    '--card-radius': '6px', '--border': '#362e24',
+    '--header-bg': 'rgba(26,20,16,.85)', '--tabbar-bg': '#1a1410',
+    '--ctrl-bg': '#1a1410', '--footer-bg': '#1a1410',
+    '--text-primary': '#ede4d4', '--text-secondary': '#a89880',
+    '--text-muted': '#7a6e5c',
+    '--accent': '#c8956a', '--accent-hover': '#dab08a',
+    '--accent-gradient': 'linear-gradient(135deg,#c8956a,#8ab4a0)',
+    '--accent-glow': 'rgba(200,149,106,.2)',
+    '--badge-user': '#8aba9a', '--badge-assistant': '#7a9ac0',
+    '--badge-system': '#b08ac0', '--badge-tool': '#c0a060',
+    '--glass-blur': '0px', '--card-blur': '0px',
+  }),
+  'story-light': O(BASE_LIGHT, {
+    '--font-main': FONT_SERIF, '--fs-base': '15.5px', '--lh': '1.95',
+    '--bg-primary': '#faf6ee',
+    '--bg-gradient': 'radial-gradient(ellipse at 50% 30%,rgba(180,120,60,.04) 0%,transparent 60%)',
+    '--card-bg': '#fefcf6', '--card-border': '#e0d4c0',
+    '--card-radius': '6px', '--border': '#e0d4c0',
+    '--header-bg': 'rgba(250,246,238,.85)', '--tabbar-bg': '#faf6ee',
+    '--ctrl-bg': '#faf6ee', '--footer-bg': '#faf6ee',
+    '--text-primary': '#3a3020', '--text-secondary': '#6a5e4a',
+    '--text-muted': '#9a8e7a',
+    '--accent': '#8a5a30', '--accent-hover': '#6a4420',
+    '--accent-gradient': 'linear-gradient(135deg,#8a5a30,#4a7a60)',
+    '--accent-glow': 'rgba(138,90,48,.1)',
+    '--badge-user': '#3a7a50', '--badge-assistant': '#4a6a8a',
+    '--badge-system': '#7a4a8a', '--badge-tool': '#8a6a20',
+    '--glass-blur': '0px', '--card-blur': '0px',
+  }),
+};
+
+// =====================================================================
+//  STATE
+// =====================================================================
+const state = {
+  files: [],       // [{name, rawData, messages, error}]
+  activeIndex: -1,
+  searchTerm: '',
+  activeRoles: new Set(['user','assistant','system','tool']),
+  mode: 'dark',    // 'dark' | 'light'
+  style: 'vibrant',
+};
+
+// =====================================================================
+//  DOM REFS
+// =====================================================================
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+const chatArea = $('#chat-area');
+const tabBar = $('#tab-bar');
+const searchInput = $('#search-input');
+const searchCount = $('#search-count');
+const fileInput = $('#file-input');
+const dropOverlay = $('#drop-overlay');
+const rawModal = $('#raw-modal');
+const rawContent = $('#raw-content');
+const scrollTopBtn = $('#scroll-top');
+const toastEl = $('#toast');
+
+// =====================================================================
+//  PARSER
+// =====================================================================
+function normalizeRole(r) {
+  if (!r) return 'unknown';
+  const s = String(r).toLowerCase().trim();
+  if (s === 'user' || s === 'human') return 'user';
+  if ('assistant ai bot copilot gpt'.split(' ').includes(s)) return 'assistant';
+  if (s === 'system') return 'system';
+  if (s === 'tool' || s === 'function') return 'tool';
+  return 'unknown';
+}
+function contentToStr(c) {
+  if (c == null) return '';
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c)) return c.map(p => typeof p === 'string' ? p : (p?.text || p?.content || p?.value || JSON.stringify(p))).join('\n');
+  if (typeof c === 'object') return c.text || c.content || c.value || JSON.stringify(c, null, 2);
+  return String(c);
+}
+function makeMsg(role, content, ts, raw) {
+  return { role: normalizeRole(role), content: contentToStr(content), timestamp: ts || null, raw: raw || null };
+}
+function extractTs(o) {
+  if (!o || typeof o !== 'object') return null;
+  for (const f of ['timestamp','created_at','createdAt','time','date','created']) {
+    if (o[f] != null) {
+      const v = o[f];
+      if (typeof v === 'number') return v > 1e12 ? v : v * 1000;
+      if (typeof v === 'string') { const d = new Date(v); if (!isNaN(d)) return d.getTime(); }
+    }
+  }
+  return null;
+}
+function deepText(v) {
+  if (!v) return null;
+  if (typeof v === 'string') return v;
+  if (typeof v === 'object') {
+    if (v.value != null) return deepText(v.value);
+    if (v.content != null) return deepText(v.content);
+    if (v.text != null) return v.text;
+  }
+  return null;
+}
+
+// VS Code Copilot Chat format
+function parseCopilot(data) {
+  if (!data || !Array.isArray(data.requests)) return null;
+  const msgs = [];
+  for (const req of data.requests) {
+    const ts = extractTs(req);
+    // User message
+    const uText = req.message?.text || contentToStr(req.message);
+    if (uText) msgs.push(makeMsg('user', uText, ts, req));
+    // Response items
+    if (!Array.isArray(req.response)) continue;
+    const textParts = [];
+    for (const item of req.response) {
+      if (!item || typeof item !== 'object') continue;
+      const kind = item.kind || '';
+      if (kind === 'thinking') {
+        const tv = item.value || '';
+        if (tv) msgs.push(makeMsg('system', tv, ts, item));
+      } else if (kind === 'toolInvocationSerialized') {
+        const tid = item.toolId || item.toolName || 'tool';
+        let inv = '';
+        if (item.invocationMessage) {
+          inv = typeof item.invocationMessage === 'object'
+            ? (item.invocationMessage.value || JSON.stringify(item.invocationMessage))
+            : item.invocationMessage;
+        }
+        // Clean markdown link formatting from VS Code internal format
+        const cleanInv = inv.replace(/\[.*?\]\(.*?\)/g, m => {
+          const match = m.match(/\[(.*?)\]\((.*?)\)/);
+          return match ? (match[1] || match[2].split('/').pop()) : m;
+        });
+        msgs.push(makeMsg('tool', `**${tid}**` + (cleanInv ? `\n${cleanInv}` : ''), ts, item));
+      } else if (kind === 'textEditGroup' && item.uri) {
+        const uri = typeof item.uri === 'object' ? (item.uri.path || item.uri.fsPath || '') : String(item.uri);
+        const fn = uri.split('/').pop() || uri;
+        msgs.push(makeMsg('tool', `**Edit:** \`${fn}\``, ts, item));
+      } else if (kind === '' || kind === 'markdownContent') {
+        const val = kind === 'markdownContent'
+          ? deepText(item.content)
+          : (typeof item.value === 'string' ? item.value : deepText(item.value));
+        if (val && val.trim() && !/^\s*```\s*$/.test(val.trim())) textParts.push(val);
+      }
+    }
+    if (textParts.length > 0) {
+      msgs.push(makeMsg('assistant', textParts.join(''), ts, req));
+    } else {
+      // Fallback
+      let fb = '';
+      if (req.responseMarkdownInfo) fb = walkMdTree(req.responseMarkdownInfo);
+      if (!fb && req.result) fb = typeof req.result === 'string' ? req.result : (req.result.message || '');
+      if (fb) msgs.push(makeMsg('assistant', fb, ts, req));
+    }
+  }
+  return msgs.length > 0 ? msgs : null;
+}
+function walkMdTree(node) {
+  if (!node) return '';
+  if (typeof node === 'string') return node;
+  let t = '';
+  if (node.text) t += node.text;
+  if (node.value) t += typeof node.value === 'string' ? node.value : walkMdTree(node.value);
+  if (node.node) t += walkMdTree(node.node);
+  for (const k of ['children','content']) {
+    if (Array.isArray(node[k])) node[k].forEach(c => t += walkMdTree(c));
+  }
+  if (Array.isArray(node)) node.forEach(c => t += walkMdTree(c));
+  return t;
+}
+
+// Generic formats
+function tryMsg(o) {
+  if (!o || typeof o !== 'object') return null;
+  if (o.role != null && (o.content != null || o.text != null || o.message != null))
+    return makeMsg(o.role, o.content || o.text || o.message, extractTs(o), o);
+  if (o.author?.role) return makeMsg(o.author.role, o.content || o.text || o.parts, extractTs(o), o);
+  if (o.sender && (o.text || o.content || o.message || o.body))
+    return makeMsg(o.sender, o.text || o.content || o.message || o.body, extractTs(o), o);
+  return null;
+}
+function tryArr(arr) {
+  if (!Array.isArray(arr) || !arr.length) return null;
+  const msgs = arr.map(tryMsg).filter(Boolean);
+  return msgs.length > 0 ? msgs : null;
+}
+function parseJSON(data) {
+  try {
+    const cop = parseCopilot(data);
+    if (cop) return { messages: cop, error: null };
+    if (Array.isArray(data)) { const m = tryArr(data); if (m) return { messages: m, error: null }; }
+    if (typeof data === 'object' && data !== null) {
+      for (const k of ['messages','conversation','turns','items','entries','data','chat','history','thread','exchanges','interactions']) {
+        const v = data[k];
+        if (v) {
+          if (Array.isArray(v)) { const m = tryArr(v); if (m) return { messages: m, error: null }; }
+          if (v?.messages) { const m = tryArr(v.messages); if (m) return { messages: m, error: null }; }
+        }
+      }
+      for (const k of Object.keys(data)) {
+        if (Array.isArray(data[k]) && data[k].length) {
+          const m = tryArr(data[k]); if (m) return { messages: m, error: null };
+        }
+      }
+    }
+    return { messages: null, error: 'Unsupported format — could not find messages.' };
+  } catch (e) { return { messages: null, error: 'Parse error: ' + e.message }; }
+}
+
+// =====================================================================
+//  MARKDOWN RENDERER
+// =====================================================================
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+function renderMd(text) {
+  if (!text) return '';
+  let h = esc(text);
+  // Code blocks
+  h = h.replace(/```(\w*)\n([\s\S]*?)```/g, (_, lang, code) => {
+    const l = lang || 'code';
+    return `<div class="code-wrap"><div class="code-header"><span>${esc(l)}</span><button class="code-copy" onclick="window._cc(this)" title="Copy">Copy</button></div><pre><code>${code}</code></pre></div>`;
+  });
+  h = h.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  h = h.replace(/^(#{1,6})\s+(.+)$/gm, (_, hh, t) => `<h${hh.length}>${t}</h${hh.length}>`);
+  h = h.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  h = h.replace(/__(.+?)__/g, '<strong>$1</strong>');
+  h = h.replace(/(?<!\w)\*([^*\n]+?)\*(?!\w)/g, '<em>$1</em>');
+  h = h.replace(/~~(.+?)~~/g, '<del>$1</del>');
+  h = h.replace(/^---+$/gm, '<hr>');
+  h = h.replace(/^&gt;\s?(.*)$/gm, '<blockquote>$1</blockquote>');
+  h = h.replace(/<\/blockquote>\n<blockquote>/g, '\n');
+  h = h.replace(/^[-*]\s+(.+)$/gm, '<li>$1</li>');
+  h = h.replace(/((?:<li>.*<\/li>\n?)+)/g, '<ul>$1</ul>');
+  h = h.replace(/^\d+\.\s+(.+)$/gm, '<li>$1</li>');
+  h = h.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  h = renderTables(h);
+  // Line breaks (preserve inside code blocks)
+  const parts = h.split(/(<div class="code-wrap">[\s\S]*?<\/div><\/div>)/g);
+  h = parts.map((p, i) => i % 2 === 0 ? p.replace(/\n/g, '<br>') : p).join('');
+  return h;
+}
+function renderTables(h) {
+  const lines = h.split('\n');
+  const out = []; let tbl = []; let inT = false;
+  for (const line of lines) {
+    const t = line.trim();
+    if (t.startsWith('|') && t.endsWith('|')) { tbl.push(t); inT = true; }
+    else {
+      if (inT && tbl.length >= 2) out.push(buildTbl(tbl));
+      else tbl.forEach(r => out.push(r));
+      tbl = []; inT = false; out.push(line);
+    }
+  }
+  if (inT && tbl.length >= 2) out.push(buildTbl(tbl));
+  else tbl.forEach(r => out.push(r));
+  return out.join('\n');
+}
+function buildTbl(lines) {
+  let h = '<table>';
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\|[\s\-:|]+\|$/.test(lines[i].trim())) continue;
+    const cells = lines[i].split('|').slice(1, -1);
+    const tag = i === 0 ? 'th' : 'td';
+    h += '<tr>' + cells.map(c => `<${tag}>${c.trim()}</${tag}>`).join('') + '</tr>';
+  }
+  return h + '</table>';
+}
+
+// =====================================================================
+//  RENDERING
+// =====================================================================
+function fmtTs(ts) {
+  if (!ts) return '';
+  try { const d = new Date(ts); return isNaN(d) ? '' : d.toLocaleString(); } catch { return ''; }
+}
+
+function renderTabs() {
+  // Remove existing tabs (keep add-tab and file-input)
+  tabBar.querySelectorAll('.file-tab').forEach(t => t.remove());
+  const addBtn = $('#add-tab');
+  state.files.forEach((f, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'file-tab' + (i === state.activeIndex ? ' active' : '');
+    const icon = f.builtin ? '&#x1F512;' : '&#x1F4C4;';
+    const closeBtn = f.builtin ? '' : `<span class="close-tab" title="Close">&times;</span>`;
+    btn.innerHTML = `${icon} ${esc(f.name)} <span class="count">${f.messages ? f.messages.length : '!'}</span>${closeBtn}`;
+    btn.addEventListener('click', e => {
+      if (e.target.classList.contains('close-tab')) { closeFile(i); return; }
+      selectFile(i);
+    });
+    tabBar.insertBefore(btn, addBtn);
+  });
+}
+
+function closeFile(idx) {
+  if (state.files[idx]?.builtin) return; // builtin files cannot be closed
+  state.files.splice(idx, 1);
+  if (state.activeIndex >= state.files.length) state.activeIndex = state.files.length - 1;
+  else if (state.activeIndex > idx) state.activeIndex--;
+  renderTabs();
+  renderChat();
+  saveState();
+}
+
+function selectFile(idx) {
+  state.activeIndex = idx;
+  renderTabs();
+  renderChat();
+  saveSession();
+}
+
+function renderChat() {
+  chatArea.innerHTML = '';
+  if (state.activeIndex < 0 || state.activeIndex >= state.files.length) {
+    chatArea.innerHTML = `<div class="empty-state"><div class="eicon">&#x1F4AC;</div><h2>No conversation loaded</h2><p>Upload or drag-and-drop Copilot Chat JSON files, or place them in a <code>chat/</code> folder alongside this page for auto-loading.</p></div>`;
+    return;
+  }
+  const file = state.files[state.activeIndex];
+  if (!file.messages) {
+    chatArea.innerHTML = `<div class="error-state"><div class="eicon">&#x26A0;&#xFE0F;</div><h2>Unsupported format</h2><p>${esc(file.error || 'Could not parse messages.')}</p><p style="margin-top:10px;font-size:13px;color:var(--text-muted)">Try the Raw view to inspect the JSON structure.</p></div>`;
+    return;
+  }
+  const search = state.searchTerm.toLowerCase().trim();
+  const container = document.createElement('div');
+  container.className = 'chat-container';
+  let matchCount = 0, visCount = 0;
+
+  for (let i = 0; i < file.messages.length; i++) {
+    const msg = file.messages[i];
+    if (!state.activeRoles.has(msg.role)) continue;
+    const cLow = (msg.content || '').toLowerCase();
+    if (search && cLow.indexOf(search) === -1) continue;
+    visCount++;
+    if (search) matchCount++;
+
+    const div = document.createElement('div');
+    div.className = `message role-${msg.role}`;
+    const ts = fmtTs(msg.timestamp);
+    let hdr = `<div class="msg-header"><span class="role-badge ${msg.role}">${msg.role}</span>`;
+    if (ts) hdr += `<span class="msg-ts">${esc(ts)}</span>`;
+    hdr += `<button class="msg-copy" title="Copy message">Copy</button></div>`;
+    let rendered = renderMd(msg.content);
+    if (search) rendered = hlText(rendered, search);
+    div.innerHTML = hdr + `<div class="msg-content">${rendered}</div>`;
+    div.querySelector('.msg-copy').addEventListener('click', () => copyText(msg.content));
+    container.appendChild(div);
+  }
+  chatArea.appendChild(container);
+  searchCount.textContent = search ? `${matchCount} match${matchCount !== 1 ? 'es' : ''}` : '';
+  if (visCount === 0) {
+    container.innerHTML = `<div class="empty-state"><div class="eicon">&#x1F50D;</div><h2>No matching messages</h2><p>Adjust your search or role filters.</p></div>`;
+  }
+}
+
+function hlText(html, term) {
+  const parts = html.split(/(<[^>]*>)/g);
+  const re = new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+  return parts.map((p, i) => i % 2 === 0 ? p.replace(re, '<mark class="hl">$1</mark>') : p).join('');
+}
+
+// =====================================================================
+//  FILE HANDLING
+// =====================================================================
+function addFileData(name, rawData, builtin = false) {
+  try {
+    const parsed = parseJSON(rawData);
+    state.files.push({ name, rawData, messages: parsed.messages, error: parsed.error, builtin });
+  } catch (e) {
+    state.files.push({ name, rawData: null, messages: null, error: 'Invalid JSON: ' + e.message, builtin });
+  }
+}
+
+function handleFiles(fileList) {
+  const jsons = [...fileList].filter(f => f.name.endsWith('.json') || f.type === 'application/json');
+  if (!jsons.length) return;
+  const startIdx = state.files.length;
+  let loaded = 0;
+  jsons.forEach(file => {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        addFileData(file.name, JSON.parse(e.target.result));
+      } catch (err) {
+        state.files.push({ name: file.name, rawData: null, messages: null, error: 'Invalid JSON: ' + err.message });
+      }
+      if (++loaded === jsons.length) {
+        if (state.activeIndex < 0) state.activeIndex = startIdx;
+        renderTabs(); renderChat(); saveState();
+      }
+    };
+    reader.readAsText(file);
+  });
+}
+
+// Auto-load from chat/ folder — builtin files are always loaded and pinned
+const BUILTIN_FILES = [
+  'chat/chat.json', 'chat/chat2.json',
+  'chat/chat3.json', 'chat/chat4.json', 'chat/chat5.json',
+  'chat.json', 'chat2.json',
+];
+
+async function autoLoad() {
+  // If running on file:// protocol, fetch() is blocked — show a helpful banner
+  if (location.protocol === 'file:') {
+    showFileBanner();
+    renderTabs();
+    renderChat();
+    return;
+  }
+
+  // Always reload builtins (so Clear Data can never permanently remove them)
+  const builtinNames = new Set(state.files.filter(f => f.builtin).map(f => f.name));
+  // Remove stale builtin slots so we can re-add fresh
+  state.files = state.files.filter(f => !f.builtin);
+
+  const userNames = new Set(state.files.map(f => f.name));
+  let anyNew = false;
+
+  for (const path of BUILTIN_FILES) {
+    const baseName = path.split('/').pop();
+    if (userNames.has(baseName)) continue; // user uploaded a file with same name — skip
+    try {
+      const resp = await fetch('./' + path + '?_=' + Date.now()); // cache-bust
+      if (!resp.ok) continue;
+      const data = await resp.json();
+      addFileData(baseName, data, true); // builtin = true
+      anyNew = true;
+    } catch { /* silently skip missing files */ }
+  }
+
+  if (state.activeIndex < 0 && state.files.length > 0) state.activeIndex = 0;
+  // Clamp index after potential re-ordering
+  if (state.activeIndex >= state.files.length) state.activeIndex = state.files.length - 1;
+  renderTabs();
+  renderChat();
+  if (anyNew) saveState();
+}
+
+function showFileBanner() {
+  // Only show once per session
+  if (sessionStorage.getItem('ccv-file-banner')) return;
+  sessionStorage.setItem('ccv-file-banner', '1');
+  const banner = document.createElement('div');
+  banner.style.cssText = 'position:fixed;bottom:64px;left:50%;transform:translateX(-50%);' +
+    'background:var(--badge-tool);color:#fff;padding:10px 20px;border-radius:var(--radius-pill);' +
+    'font-size:13px;z-index:9999;max-width:480px;text-align:center;line-height:1.6;' +
+    'box-shadow:0 4px 20px rgba(0,0,0,.3);';
+  banner.innerHTML = '&#x26A0;&#xFE0F; Auto-loading requires a local server.<br>' +
+    'Run: <code style="background:rgba(0,0,0,.3);padding:2px 6px;border-radius:3px">' +
+    'python3 -m http.server 8000</code> in this folder, then open ' +
+    '<a href="http://localhost:8000" style="color:#fff;text-decoration:underline">localhost:8000</a>' +
+    '<br><small>Or just upload the files with the Upload button ↑</small>';
+  const close = document.createElement('span');
+  close.style.cssText = 'float:right;cursor:pointer;margin-left:12px;opacity:.7;font-size:16px';
+  close.innerHTML = '&times;';
+  close.onclick = () => banner.remove();
+  banner.prepend(close);
+  document.body.appendChild(banner);
+  setTimeout(() => { if (banner.parentNode) banner.remove(); }, 12000);
+}
+
+// =====================================================================
+//  EXPORT
+// =====================================================================
+function exportTxt() {
+  const f = state.files[state.activeIndex];
+  if (!f?.messages) return;
+  const search = state.searchTerm.toLowerCase().trim();
+  let txt = `=== ${f.name} ===\n\n`;
+  for (const m of f.messages) {
+    if (!state.activeRoles.has(m.role)) continue;
+    if (search && (m.content||'').toLowerCase().indexOf(search) === -1) continue;
+    const ts = fmtTs(m.timestamp);
+    txt += `[${m.role.toUpperCase()}]${ts ? ' (' + ts + ')' : ''}\n${m.content || ''}\n\n`;
+  }
+  dl(f.name.replace('.json','') + '_export.txt', txt, 'text/plain');
+}
+function exportHtml() {
+  const f = state.files[state.activeIndex];
+  if (!f?.messages) return;
+  const search = state.searchTerm.toLowerCase().trim();
+  let h = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(f.name)}</title><style>body{font-family:sans-serif;max-width:800px;margin:0 auto;padding:20px;background:#0d1117;color:#e6edf3}.m{margin:16px 0;padding:16px;border-radius:8px;border:1px solid #30363d}.u{background:#1a2233}.a{background:#121820}.s{background:#1a1a2e}.t{background:#1a2a1a}.b{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;color:#fff;text-transform:uppercase}.bu{background:#3fb950}.ba{background:#58a6ff}.bs{background:#bc8cff}.bt{background:#f0883e}.ts{font-size:11px;color:#6e7681;margin-left:8px}pre{background:#0d1117;border:1px solid #30363d;padding:14px;border-radius:4px;overflow-x:auto}code{font-family:monospace}</style></head><body>`;
+  h += `<h1>${esc(f.name)}</h1>`;
+  const rc = {user:'u',assistant:'a',system:'s',tool:'t'};
+  const bc = {user:'bu',assistant:'ba',system:'bs',tool:'bt'};
+  for (const m of f.messages) {
+    if (!state.activeRoles.has(m.role)) continue;
+    if (search && (m.content||'').toLowerCase().indexOf(search) === -1) continue;
+    const ts = fmtTs(m.timestamp);
+    h += `<div class="m ${rc[m.role]||''}"><span class="b ${bc[m.role]||''}">${m.role}</span>${ts?`<span class="ts">${esc(ts)}</span>`:''}<div style="margin-top:8px;white-space:pre-wrap">${renderMd(m.content)}</div></div>`;
+  }
+  h += '</body></html>';
+  dl(f.name.replace('.json','') + '_export.html', h, 'text/html');
+}
+function dl(name, content, mime) {
+  const blob = new Blob([content], { type: mime + ';charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+
+// =====================================================================
+//  CLIPBOARD
+// =====================================================================
+function copyText(text) {
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast('Copied!'), () => fbCopy(text));
+  } else fbCopy(text);
+}
+function fbCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); toast('Copied!'); } catch {}
+  document.body.removeChild(ta);
+}
+window._cc = btn => {
+  const w = btn.closest('.code-wrap');
+  if (w) { const c = w.querySelector('code'); if (c) copyText(c.textContent); }
+};
+
+// =====================================================================
+//  TOAST
+// =====================================================================
+let toastTimer;
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1800);
+}
+
+// =====================================================================
+//  THEME / STYLE ENGINE
+// =====================================================================
+function applyTheme() {
+  const key = `${state.style}-${state.mode}`;
+  const vars = THEMES[key];
+  if (!vars) return;
+  const root = document.documentElement;
+  for (const [prop, val] of Object.entries(vars)) root.style.setProperty(prop, val);
+  $('#btn-mode').innerHTML = state.mode === 'dark' ? '&#x1F319;' : '&#x2600;&#xFE0F;';
+  $('#style-select').value = state.style;
+}
+function toggleMode() {
+  state.mode = state.mode === 'dark' ? 'light' : 'dark';
+  applyTheme();
+  savePrefs();
+}
+function setStyle(s) {
+  state.style = s;
+  applyTheme();
+  savePrefs();
+}
+
+// =====================================================================
+//  STORAGE
+// =====================================================================
+function savePrefs() {
+  try {
+    localStorage.setItem('ccv-prefs', JSON.stringify({
+      mode: state.mode, style: state.style,
+      activeRoles: [...state.activeRoles],
+    }));
+  } catch {}
+}
+function loadPrefs() {
+  try {
+    const s = JSON.parse(localStorage.getItem('ccv-prefs'));
+    if (s) {
+      state.mode = s.mode || 'dark';
+      state.style = s.style || 'vibrant';
+      if (Array.isArray(s.activeRoles)) state.activeRoles = new Set(s.activeRoles);
+    }
+  } catch {}
+}
+function saveSession() {
+  try {
+    sessionStorage.setItem('ccv-session', JSON.stringify({
+      activeIndex: state.activeIndex,
+      searchTerm: state.searchTerm,
+    }));
+  } catch {}
+}
+function loadSession() {
+  try {
+    const s = JSON.parse(sessionStorage.getItem('ccv-session'));
+    if (s) {
+      if (typeof s.activeIndex === 'number') state.activeIndex = s.activeIndex;
+      if (s.searchTerm) { state.searchTerm = s.searchTerm; searchInput.value = s.searchTerm; }
+    }
+  } catch {}
+}
+function saveState() { savePrefs(); saveSession(); }
+function clearAllData() {
+  try { localStorage.removeItem('ccv-prefs'); sessionStorage.removeItem('ccv-session'); } catch {}
+  // Keep builtin files — only remove user-uploaded ones
+  state.files = state.files.filter(f => f.builtin);
+  state.activeIndex = state.files.length > 0 ? 0 : -1;
+  state.searchTerm = ''; searchInput.value = '';
+  state.activeRoles = new Set(['user','assistant','system','tool']);
+  state.mode = 'dark'; state.style = 'vibrant';
+  applyTheme(); updateChips();
+  // Re-fetch builtins to ensure they're always up to date
+  autoLoad();
+  toast('User data cleared — built-in files always remain');
+}
+
+// =====================================================================
+//  EVENT LISTENERS
+// =====================================================================
+// Upload
+$('#add-tab').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', e => { handleFiles(e.target.files); fileInput.value = ''; });
+
+// Drag & drop
+let dragN = 0;
+document.addEventListener('dragenter', e => { e.preventDefault(); dragN++; dropOverlay.classList.add('visible'); });
+document.addEventListener('dragleave', e => { e.preventDefault(); if (--dragN <= 0) { dragN = 0; dropOverlay.classList.remove('visible'); } });
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); dragN = 0; dropOverlay.classList.remove('visible'); if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files); });
+
+// Search
+let sTimer;
+searchInput.addEventListener('input', () => {
+  clearTimeout(sTimer);
+  sTimer = setTimeout(() => { state.searchTerm = searchInput.value; renderChat(); saveSession(); }, 200);
+});
+
+// Role filter chips (multi-select)
+function updateChips() {
+  $$('.chip[data-role]').forEach(c => c.classList.toggle('active', state.activeRoles.has(c.dataset.role)));
+}
+$$('.chip[data-role]').forEach(c => {
+  c.addEventListener('click', () => {
+    const r = c.dataset.role;
+    if (state.activeRoles.has(r)) state.activeRoles.delete(r);
+    else state.activeRoles.add(r);
+    updateChips(); renderChat(); savePrefs();
+  });
+});
+
+// Export
+$('#btn-export-txt').addEventListener('click', exportTxt);
+$('#btn-export-html').addEventListener('click', exportHtml);
+
+// Raw JSON
+$('#btn-raw').addEventListener('click', () => {
+  if (state.activeIndex < 0) return;
+  const f = state.files[state.activeIndex];
+  if (!f) return;
+  try { rawContent.textContent = JSON.stringify(f.rawData, null, 2); } catch (e) { rawContent.textContent = 'Error: ' + e.message; }
+  rawModal.classList.add('visible');
+});
+$('#raw-close').addEventListener('click', () => rawModal.classList.remove('visible'));
+rawModal.addEventListener('click', e => { if (e.target === rawModal) rawModal.classList.remove('visible'); });
+
+// TOS / Privacy modals
+$('#btn-tos').addEventListener('click', () => $('#tos-modal').classList.add('visible'));
+$('#btn-privacy').addEventListener('click', () => $('#privacy-modal').classList.add('visible'));
+$$('.modal-close[data-close]').forEach(b => {
+  b.addEventListener('click', () => $(`#${b.dataset.close}`).classList.remove('visible'));
+});
+$$('.modal-overlay').forEach(o => {
+  o.addEventListener('click', e => { if (e.target === o) o.classList.remove('visible'); });
+});
+
+// Clear data
+$('#btn-clear-data').addEventListener('click', clearAllData);
+
+// Theme / Style
+$('#btn-mode').addEventListener('click', toggleMode);
+$('#style-select').addEventListener('change', e => setStyle(e.target.value));
+
+// Scroll to top
+chatArea.addEventListener('scroll', () => {
+  scrollTopBtn.classList.toggle('vis', chatArea.scrollTop > 300);
+});
+scrollTopBtn.addEventListener('click', () => chatArea.scrollTo({ top: 0, behavior: 'smooth' }));
+
+// Escape closes modals
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') $$('.modal-overlay.visible').forEach(m => m.classList.remove('visible'));
+});
+
+// =====================================================================
+//  INIT
+// =====================================================================
+loadPrefs();
+loadSession();
+applyTheme();
+updateChips();
+autoLoad();
+</script>
+</body>
+</html>
